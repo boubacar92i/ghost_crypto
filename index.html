@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cesar Secure Pro | Ultra-Fix</title>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js"></script>
+    <style>
+        :root {
+            --primary: #6366f1; --bg: #0f172a; --card: #1e293b; --text: #f8fafc;
+            --text-muted: #94a3b8; --danger: #ef4444; --success: #10b981;
+            --neutral: #475569;
+        }
+
+        * { box-sizing: border-box; transition: 0.2s; }
+        body {
+            font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text);
+            display: flex; justify-content: center; align-items: center;
+            min-height: 100vh; margin: 0; padding: 20px;
+        }
+
+        .container {
+            width: 100%; max-width: 500px; background: var(--card);
+            padding: 30px; border-radius: 24px; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5);
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+
+        h2 { text-align: center; margin-bottom: 20px; font-weight: 700; }
+        label { display: block; font-size: 0.75rem; color: var(--text-muted); margin: 15px 0 5px; text-transform: uppercase; font-weight: 600; }
+
+        textarea, input {
+            width: 100%; padding: 14px; background: rgba(15, 23, 42, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 12px;
+            color: var(--text); font-size: 1rem;
+        }
+
+        .btn {
+            width: 100%; padding: 14px; margin-top: 10px; border-radius: 12px;
+            border: none; cursor: pointer; font-weight: 600; display: flex;
+            align-items: center; justify-content: center; gap: 10px; color: white;
+        }
+
+        .btn-primary { background: var(--primary); }
+        .toolbar { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 15px; }
+        .btn-copy { background: var(--neutral); }
+        .btn-export { background: var(--success); }
+        .btn-clear { background: var(--danger); }
+        
+        .user-bar {
+            display: flex; justify-content: space-between; align-items: center;
+            background: rgba(0,0,0,0.2); padding: 10px 15px; border-radius: 12px; margin-bottom: 20px;
+        }
+
+        .btn-change {
+            background: transparent; color: var(--danger); border: 1px solid var(--danger);
+            padding: 5px 12px; border-radius: 8px; font-size: 0.75rem; cursor: pointer; font-weight: 600;
+        }
+        .btn-change:hover { background: var(--danger); color: white; }
+
+        .history-box { margin-top: 25px; background: rgba(0,0,0,0.2); padding: 15px; border-radius: 16px; }
+        .hidden { display: none; }
+        #status { text-align: center; font-size: 0.8rem; margin-top: 10px; height: 1.2em; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="authSection">
+        <h2 id="authTitle">🔐 Centre d'authentification</h2>
+        <input type="text" id="username" placeholder="Identifiant" autocomplete="off">
+        <input type="password" id="password" placeholder="Mot de passe" autocomplete="off" style="margin-top:10px">
+        <button class="btn btn-primary" onclick="handleAuth()" id="authBtn">Se connecter</button>
+        <p style="text-align:center; cursor:pointer; color:var(--primary); font-size:0.9rem" onclick="toggleAuth()" id="toggleText">Créer un compte</p>
+        <div id="authStatus" style="text-align:center; font-size:0.8rem; margin-top:10px"></div>
+    </div>
+
+    <div id="appSection" class="hidden">
+        <div class="user-bar">
+            <span style="font-size:0.9rem; font-weight:600">👤 <span id="currentUserDisplay">Utilisateur</span></span>
+            <button class="btn-change" onclick="changeAccount()">Changer de compte</button>
+        </div>
+
+        <label>Message source</label>
+        <textarea id="input" rows="3" placeholder="Tapez ici ou importez un fichier..."></textarea>
+
+        <div style="display:flex; gap:10px; margin-top:5px">
+            <input type="file" id="fileInput" style="font-size:0.7rem; flex:3" accept=".txt,.png,.jpg,.jpeg">
+            <input type="number" id="shift" value="3" style="flex:1; text-align:center">
+        </div>
+
+        <button id="mainBtn" class="btn btn-primary" onclick="processCrypto()">Chiffrer le message</button>
+
+        <label>Résultat</label>
+        <textarea id="output" rows="3" readonly placeholder="Résultat..."></textarea>
+
+        <div class="toolbar">
+            <button class="btn btn-copy" onclick="copyResult()">📋 Copier</button>
+            <button class="btn-export" onclick="exportTxt()">💾 Exporter</button>
+            <button class="btn-clear" onclick="clearAll()">🧹 Effacer</button>
+        </div>
+
+        <div class="history-box">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px">
+                <span style="font-size:0.7rem; font-weight:700; text-transform:uppercase">Historique</span>
+                <span onclick="clearHistory()" style="color:var(--danger); cursor:pointer; font-size:0.7rem">Vider</span>
+            </div>
+            <div id="histContent" style="font-size:0.8rem; color:var(--text-muted); line-height:1.5"></div>
+        </div>
+        <div id="status"></div>
+    </div>
+</div>
+
+<script>
+async function hash(p) {
+    const d = new TextEncoder().encode(p);
+    const h = await crypto.subtle.digest('SHA-256', d);
+    return Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+let isRegister = false;
+function toggleAuth() {
+    isRegister = !isRegister;
+    authTitle.innerText = isRegister ? "📝 Inscription" : "🔐 Cesar Secure";
+    authBtn.innerText = isRegister ? "S'inscrire" : "Se connecter";
+    toggleText.innerText = isRegister ? "Retour à la connexion" : "Créer un compte";
+}
+
+async function handleAuth() {
+    const u = username.value.trim(), p = password.value;
+    if(!u || !p) return notifyAuth("Champs vides", "var(--danger)");
+    const h = await hash(p);
+    let db = JSON.parse(localStorage.getItem('users_final') || '{}');
+    if(isRegister) {
+        db[u] = h; localStorage.setItem('users_final', JSON.stringify(db));
+        notifyAuth("Compte créé !", "var(--success)"); toggleAuth();
+    } else {
+        if(db[u] === h) {
+            currentUserDisplay.innerText = u;
+            authSection.classList.add('hidden'); appSection.classList.remove('hidden');
+            updateHistoryUI();
+        } else notifyAuth("Erreur", "var(--danger)");
+    }
+}
+
+function changeAccount() { clearAll(); appSection.classList.add('hidden'); authSection.classList.remove('hidden'); }
+
+function caesar(t, s) {
+    return t.replace(/[a-z]/gi, c => {
+        const b = c <= "Z" ? 65 : 97;
+        return String.fromCharCode((c.charCodeAt(0) - b + (s % 26) + 26) % 26 + b);
+    });
+}
+
+function processCrypto() {
+    const s = parseInt(shift.value) || 0;
+    if(mainBtn.innerText.includes("Chiffrer")) {
+        if(!input.value) return notify("Message vide !", "var(--danger)");
+        output.value = caesar(input.value, s);
+        mainBtn.innerText = "Déchiffrer le message";
+        addHistory("Chiffré");
+    } else {
+        output.value = caesar(output.value, -s);
+        mainBtn.innerText = "Chiffrer le message";
+        addHistory("Déchiffré");
+    }
+}
+
+/* FIX IMPORTATION */
+fileInput.addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    if(!file) return;
+
+    notify("⏳ Lecture en cours...", "var(--primary)");
+
+    if (file.type.startsWith('image/')) {
+        Tesseract.recognize(file, 'fra').then(({ data: { text } }) => {
+            input.value = text;
+            resetUI();
+            notify("✅ Image analysée", "var(--success)");
+        }).catch(err => notify("❌ Erreur image", "var(--danger)"));
+    } else {
+        const reader = new FileReader();
+        reader.onload = function(event) {
+            input.value = event.target.result;
+            resetUI();
+            notify("✅ Texte importé", "var(--success)");
+        };
+        reader.onerror = () => notify("❌ Erreur fichier", "var(--danger)");
+        reader.readAsText(file);
+    }
+});
+
+function copyResult() {
+    if(!output.value) return;
+    navigator.clipboard.writeText(output.value);
+    notify("📋 Copié !", "var(--success)");
+}
+
+function exportTxt() {
+    if(!output.value) return;
+    const blob = new Blob([output.value], {type: 'text/plain'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = "export_cesar.txt";
+    a.click();
+}
+
+function clearAll() { input.value = ""; output.value = ""; resetUI(); fileInput.value = ""; }
+function resetUI() { mainBtn.innerText = "Chiffrer le message"; }
+
+function addHistory(msg) {
+    let h = JSON.parse(localStorage.getItem('hist_final') || '[]');
+    h.unshift(`[${new Date().toLocaleTimeString()}] ${msg}`);
+    localStorage.setItem('hist_final', JSON.stringify(h.slice(0, 5)));
+    updateHistoryUI();
+}
+
+function updateHistoryUI() {
+    const h = JSON.parse(localStorage.getItem('hist_final') || '[]');
+    histContent.innerHTML = h.length ? h.join('<br>') : "Aucun historique.";
+}
+
+function clearHistory() { localStorage.removeItem('hist_final'); updateHistoryUI(); }
+
+function notify(m, c) {
+    const s = document.getElementById('status');
+    s.innerText = m; s.style.color = c;
+    setTimeout(() => s.innerText = "", 3000);
+}
+
+function notifyAuth(m, c) {
+    const s = document.getElementById('authStatus');
+    s.innerText = m; s.style.color = c;
+    setTimeout(() => s.innerText = "", 3000);
+}
+</script>
+</body>
+</html>
